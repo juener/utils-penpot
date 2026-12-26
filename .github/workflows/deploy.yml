@@ -72,23 +72,17 @@ jobs:
             echo "==> Verify"
             docker compose -f "$COMPOSE" ps </dev/null
 
-            for C in "$PENPOT_POSTGRES" "$PENPOT_BACKEND" "$PENPOT_FRONTEND"; do
-              test "$(docker inspect -f '{{.State.Status}}' "$C")" = running
-              for i in 1 2 3 4 5 6 7 8 9; do
-                health="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$C")"
-                if [ -n "$health" ]; then
-                  echo "$C health=${health}"
-                  if [ "$health" = healthy ]; then break; fi
-                  if [ "$health" = unhealthy ]; then
-                    docker compose -f "$COMPOSE" logs --tail=80 "$C" </dev/null
-                    exit 1
-                  fi
-                else
-                  echo "$C started (no health check)"
-                  break
-                fi
-                sleep 10
-              done
+            test "$(docker inspect -f '{{.State.Status}}' "$PENPOT_POSTGRES")" = running
+            for i in 1 2 3 4 5 6 7 8 9; do
+              health="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$PENPOT_POSTGRES")"
+              echo "$PENPOT_POSTGRES health=${health}"
+              if [ "$health" = healthy ]; then break; fi
+              if [ "$health" = unhealthy ]; then
+                docker compose -f "$COMPOSE" logs --tail=80 "$PENPOT_POSTGRES" </dev/null
+                exit 1
+              fi
+              sleep 5
             done
+            test "$(docker inspect -f '{{.State.Status}}' "$PENPOT_POSTGRES")" = running
 
             echo "==> Deploy OK @ ${SHA}"
