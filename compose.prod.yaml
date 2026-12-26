@@ -1,0 +1,146 @@
+# GitHub Actions: docker compose -f compose.prod.yaml up -d --wait
+
+name: utils-penpot
+
+services:
+  utils-penpot-frontend:
+    image: penpotapp/frontend:${PENPOT_VERSION:-2.18}
+    container_name: utils-penpot-frontend
+    restart: unless-stopped
+    depends_on:
+      - utils-penpot-backend
+      - utils-penpot-exporter
+      - utils-penpot-mcp
+    expose:
+      - "8080"
+    environment:
+      PENPOT_FLAGS: "enable-mcp enable-prepl-server"
+      PENPOT_PUBLIC_URI: https://penpot.vallete.com
+      PENPOT_ADMIN_CONSOLE_URI: http://utils-penpot-admin-console:3000
+    volumes:
+      - penpot_assets:/opt/data/assets
+    networks:
+      - shared-network
+    labels:
+      - traefik.enable=false
+
+  utils-penpot-backend:
+    image: penpotapp/backend:${PENPOT_VERSION:-2.18}
+    container_name: utils-penpot-backend
+    restart: unless-stopped
+    depends_on:
+      utils-penpot-postgres:
+        condition: service_healthy
+      utils-penpot-valkey:
+        condition: service_healthy
+    environment:
+      PENPOT_FLAGS: "enable-mcp enable-prepl-server"
+      PENPOT_PUBLIC_URI: https://penpot.vallete.com
+      PENPOT_SECRET_KEY: ${PENPOT_SECRET_KEY}
+      PENPOT_DATABASE_URI: postgresql://utils-penpot-postgres/penpot
+      PENPOT_DATABASE_USERNAME: penpot
+      PENPOT_DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+      PENPOT_REDIS_URI: redis://utils-penpot-valkey/0
+      PENPOT_OBJECTS_STORAGE_BACKEND: fs
+      PENPOT_OBJECTS_STORAGE_FS_DIRECTORY: /opt/data/assets
+    volumes:
+      - penpot_assets:/opt/data/assets
+    networks:
+      - shared-network
+    labels:
+      - traefik.enable=false
+
+  utils-penpot-admin-console:
+    image: penpotapp/admin-console:${PENPOT_VERSION:-2.18}
+    container_name: utils-penpot-admin-console
+    restart: unless-stopped
+    depends_on:
+      utils-penpot-postgres:
+        condition: service_healthy
+    environment:
+      PENPOT_PUBLIC_URI: https://penpot.vallete.com
+      PENPOT_SECRET_KEY: ${PENPOT_SECRET_KEY}
+      PENPOT_DATABASE_URI: postgresql://utils-penpot-postgres/penpot
+      PENPOT_DATABASE_USERNAME: penpot
+      PENPOT_DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+      PENPOT_INTERNAL_URI: http://utils-penpot-frontend:8080
+    networks:
+      - shared-network
+    labels:
+      - traefik.enable=false
+
+  utils-penpot-mcp:
+    image: penpotapp/mcp:${PENPOT_VERSION:-2.18}
+    container_name: utils-penpot-mcp
+    restart: unless-stopped
+    networks:
+      - shared-network
+    labels:
+      - traefik.enable=false
+
+  utils-penpot-exporter:
+    image: penpotapp/exporter:${PENPOT_VERSION:-2.18}
+    container_name: utils-penpot-exporter
+    restart: unless-stopped
+    environment:
+      PENPOT_FLAGS: "enable-mcp enable-prepl-server"
+      PENPOT_PUBLIC_URI: https://penpot.vallete.com
+      PENPOT_SECRET_KEY: ${PENPOT_SECRET_KEY}
+      PENPOT_REDIS_URI: redis://utils-penpot-valkey/0
+      PENPOT_INTERNAL_URI: http://utils-penpot-frontend:8080
+    networks:
+      - shared-network
+    labels:
+      - traefik.enable=false
+
+  utils-penpot-postgres:
+    image: postgres:15
+    container_name: utils-penpot-postgres
+    restart: unless-stopped
+    stop_signal: SIGINT
+    environment:
+      POSTGRES_DB: penpot
+      POSTGRES_USER: penpot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_INITDB_ARGS: --data-checksums
+    volumes:
+      - penpot_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U penpot"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - shared-network
+    labels:
+      - traefik.enable=false
+
+  utils-penpot-valkey:
+    image: valkey/valkey:8.1
+    container_name: utils-penpot-valkey
+    restart: unless-stopped
+    command:
+      - valkey-server
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - volatile-lfu
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - shared-network
+    labels:
+      - traefik.enable=false
+
+volumes:
+  penpot_postgres_data:
+    name: utils-penpot-postgres
+  penpot_assets:
+    name: utils-penpot-assets
+
+networks:
+  shared-network:
+    external: true

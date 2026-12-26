@@ -1,0 +1,94 @@
+name: Deploy Penpot to VPS
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'compose.prod.yaml'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-prod:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: HOSTINGER
+
+    steps:
+      - name: Deploy production to VPS
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_SSH_HOST }}
+          port: ${{ secrets.VPS_SSH_PORT }}
+          username: ${{ secrets.VPS_SSH_USER }}
+          key: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+          script_stop: true
+          script: |
+            set -eu
+
+            COMPOSE=compose.prod.yaml
+            PENPOT_FRONTEND=utils-penpot-frontend
+            PENPOT_BACKEND=utils-penpot-backend
+            PENPOT_POSTGRES=utils-penpot-postgres
+
+            cd /docker/utils-penpot
+            git fetch origin main
+            git reset --hard origin/main
+            if ! command -v infisical >/dev/null 2>&1; then
+              echo "ERROR: infisical CLI is not installed on the VPS"
+              exit 1
+            fi
+            INFISICAL_CLIENT_ID='${{ secrets.INFISICAL_CLIENT_ID }}'
+            INFISICAL_CLIENT_SECRET='${{ secrets.INFISICAL_CLIENT_SECRET }}'
+            INFISICAL_TOKEN="$(infisical login --method=universal-auth --client-id="$INFISICAL_CLIENT_ID" --client-secret="$INFISICAL_CLIENT_SECRET" --domain=https://infisical.vallete.com --silent --plain)"
+            infisical export \
+              --domain=https://infisical.vallete.com \
+              --env=prod \
+              --path=/utils-penpot \
+              --projectId=26e46908-c7c4-4159-b762-d57f2aeeeceb \
+              --format=dotenv \
+              --token="$INFISICAL_TOKEN" \
+              > .env.infisical
+            mv .env.infisical .env
+            unset INFISICAL_TOKEN INFISICAL_CLIENT_SECRET
+
+            SHA="$(git rev-parse --short HEAD)"
+            echo "==> Deploying penpot production @ ${SHA}"
+
+            docker network inspect shared-network >/dev/null 2>&1 || docker network create shared-network
+
+            echo "==> 1/3 Pull images"
+            docker compose -f "$COMPOSE" pull </dev/null
+
+            echo "==> 2/3 Start services"
+            docker compose -f "$COMPOSE" up -d --wait "$PENPOT_POSTGRES" </dev/null
+            docker compose -f "$COMPOSE" up -d --wait "$PENPOT_BACKEND" </dev/null
+            docker compose -f "$COMPOSE" up -d "$PENPOT_FRONTEND" </dev/null
+
+            echo "==> Verify"
+            docker compose -f "$COMPOSE" ps </dev/null
+
+            for C in "$PENPOT_POSTGRES" "$PENPOT_BACKEND" "$PENPOT_FRONTEND"; do
+              test "$(docker inspect -f '{{.State.Status}}' "$C")" = running
+              for i in 1 2 3 4 5 6 7 8 9; do
+                health="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$C")"
+                if [ -n "$health" ]; then
+                  echo "$C health=${health}"
+                  if [ "$health" = healthy ]; then break; fi
+                  if [ "$health" = unhealthy ]; then
+                    docker compose -f "$COMPOSE" logs --tail=80 "$C" </dev/null
+                    exit 1
+                  fi
+                else
+                  echo "$C started (no health check)"
+                  break
+                fi
+                sleep 10
+              done
+            done
+
+            echo "==> Deploy OK @ ${SHA}"
