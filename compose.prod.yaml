@@ -20,7 +20,9 @@ services:
     volumes:
       - penpot_assets:/opt/data/assets
     networks:
-      - shared-network
+      shared-network:
+        aliases:
+          - penpot-frontend
     labels:
       - traefik.enable=false
 
@@ -46,7 +48,9 @@ services:
     volumes:
       - penpot_assets:/opt/data/assets
     networks:
-      - shared-network
+      shared-network:
+        aliases:
+          - penpot-backend
     labels:
       - traefik.enable=false
 
@@ -65,7 +69,9 @@ services:
       PENPOT_DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
       PENPOT_INTERNAL_URI: http://utils-penpot-frontend:8080
     networks:
-      - shared-network
+      shared-network:
+        aliases:
+          - penpot-admin-console
     labels:
       - traefik.enable=false
 
@@ -74,7 +80,9 @@ services:
     container_name: utils-penpot-mcp
     restart: unless-stopped
     networks:
-      - shared-network
+      shared-network:
+        aliases:
+          - penpot-mcp
     labels:
       - traefik.enable=false
 
@@ -89,7 +97,9 @@ services:
       PENPOT_REDIS_URI: redis://utils-penpot-valkey/0
       PENPOT_INTERNAL_URI: http://utils-penpot-frontend:8080
     networks:
-      - shared-network
+      shared-network:
+        aliases:
+          - penpot-exporter
     labels:
       - traefik.enable=false
 
@@ -111,7 +121,9 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - shared-network
+      shared-network:
+        aliases:
+          - postgres
     labels:
       - traefik.enable=false
 
@@ -131,7 +143,9 @@ services:
       timeout: 3s
       retries: 5
     networks:
-      - shared-network
+      shared-network:
+        aliases:
+          - redis
     labels:
       - traefik.enable=false
 
