@@ -36,7 +36,7 @@ services:
       utils-penpot-valkey:
         condition: service_healthy
     environment:
-      PENPOT_FLAGS: "enable-mcp enable-prepl-server"
+      PENPOT_FLAGS: "enable-mcp enable-prepl-server disable-email-verification"
       PENPOT_PUBLIC_URI: https://penpot.vallete.com
       PENPOT_SECRET_KEY: ${PENPOT_SECRET_KEY}
       PENPOT_DATABASE_URI: postgresql://utils-penpot-postgres/penpot
@@ -45,7 +45,6 @@ services:
       PENPOT_REDIS_URI: redis://utils-penpot-valkey/0
       PENPOT_OBJECTS_STORAGE_BACKEND: fs
       PENPOT_OBJECTS_STORAGE_FS_DIRECTORY: /opt/data/assets
-      PENPOT_EMAIL_VERIFICATION_REQUIRED: "false"
     volumes:
       - penpot_assets:/opt/data/assets
     networks:
