@@ -48,7 +48,7 @@ jobs:
             infisical export \
               --domain=https://infisical.vallete.com \
               --env=prod \
-              --path=/utils-penpot \
+              --path=/ \
               --projectId=26e46908-c7c4-4159-b762-d57f2aeeeceb \
               --format=dotenv \
               --token="$INFISICAL_TOKEN" \
